@@ -1,4 +1,5 @@
 name: 'Rebase Pulls'
+author: step-security
 description: 'Rebase pull requests in a repository'
 inputs:
   token:

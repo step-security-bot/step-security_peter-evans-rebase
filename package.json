@@ -1,11 +1,12 @@
 {
-  "name": "rebase",
+  "name": "@step-security/rebase",
   "version": "4.0.0",
   "private": true,
   "description": "Rebase pull requests in a repository",
   "main": "lib/main.js",
   "engines": {
-    "node": ">=24.4.0"
+    "node": ">=24",
+    "npm": ">=11"
   },
   "scripts": {
     "vendor": "rm -rf src/vendor/checkout && git clone --depth=1 --branch=v2.5.0 http://github.com/actions/checkout src/vendor/checkout && rm -rf src/vendor/checkout/.git",
@@ -27,6 +28,7 @@
     "rebase"
   ],
   "author": "step-security",
+  "publisher": "step-security",
   "license": "MIT",
   "bugs": {
     "url": "https://github.com/step-security/peter-evans-rebase/issues"
@@ -36,7 +38,7 @@
     "@actions/core": "^2.0.0",
     "@actions/io": "^1.1.2",
     "@octokit/core": "^4.2.4",
-    "axios": "^1.20.0",
+    "axios": "^1.22.0",
     "checkout": "file:src/vendor/checkout",
     "uuid": "^9.0.0"
   },

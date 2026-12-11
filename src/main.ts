@@ -103,11 +103,7 @@ async function run(): Promise<void> {
       // Create a git command manager
       const git = await GitCommandManager.create(sourceSettings.repositoryPath)
       const rebaseHelper = new RebaseHelper(git, inputs.rebaseOptions)
-      let rebasedCount = 0
-      for (const pull of pulls) {
-        const result = await rebaseHelper.rebase(pull)
-        if (result) rebasedCount++
-      }
+      const {rebasedCount, failedRefs} = await rebaseHelper.rebaseAll(pulls)
 
       // Output count of successful rebases
       core.setOutput('rebased-count', rebasedCount)
@@ -115,6 +111,12 @@ async function run(): Promise<void> {
       // Delete the repository
       core.debug(`Removing repo at '${sourceSettings.repositoryPath}'`)
       await io.rmRF(sourceSettings.repositoryPath)
+
+      if (failedRefs.length > 0) {
+        core.setFailed(
+          `Failed to rebase the following head ref(s): ${failedRefs.join(', ')}`
+        )
+      }
     } else {
       core.info('No pull requests found.')
     }
