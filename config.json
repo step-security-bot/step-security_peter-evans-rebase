@@ -5,8 +5,8 @@
   "action_type": "node",
   "upstream": {
     "repository": "peter-evans/rebase",
-    "synced_tag": "v4.0.0",
-    "synced_commit": "e4945786f7ca41fe6e101cead4395f5489593943",
+    "synced_tag": "v4.1.1",
+    "synced_commit": "d6f70ba4beda4faa44e582a974ec3b7b40713951",
     "archived": false
   },
   "build": {

@@ -2,6 +2,7 @@ import * as core from '@actions/core'
 import {GitCommandManager} from './git-command-manager'
 import {Pull} from './pulls-helper'
 import {v4 as uuidv4} from 'uuid'
+import * as utils from './utils'
 
 export class RebaseHelper {
   private git: GitCommandManager
@@ -10,6 +11,24 @@ export class RebaseHelper {
   constructor(git: GitCommandManager, options: string[]) {
     this.git = git
     this.extraOptions = options
+  }
+
+  async rebaseAll(
+    pulls: Pull[]
+  ): Promise<{rebasedCount: number; failedRefs: string[]}> {
+    let rebasedCount = 0
+    const failedRefs: string[] = []
+    for (const pull of pulls) {
+      try {
+        if (await this.rebase(pull)) rebasedCount++
+      } catch (error) {
+        failedRefs.push(pull.headRef)
+        core.error(
+          `Failed to rebase '${pull.headRef}': ${utils.getErrorMessage(error)}`
+        )
+      }
+    }
+    return {rebasedCount, failedRefs}
   }
 
   async rebase(pull: Pull): Promise<boolean> {
@@ -22,43 +41,44 @@ export class RebaseHelper {
     await this.git.exec(['remote', 'add', remoteName, pull.headRepoUrl])
 
     // Fetch
-    core.startGroup(`Fetching head ref '${pull.headRef}'.`)
-    await this.git.fetch([pull.headRef], remoteName)
-    core.endGroup()
+    await core.group(`Fetching head ref '${pull.headRef}'.`, async () =>
+      this.git.fetch([pull.headRef], remoteName)
+    )
 
     // Checkout
-    core.startGroup(`Checking out head ref '${pull.headRef}'.`)
     const localRef = uuidv4()
-    await this.git.checkout(
-      localRef,
-      `refs/remotes/${remoteName}/${pull.headRef}`
+    await core.group(`Checking out head ref '${pull.headRef}'.`, async () =>
+      this.git.checkout(localRef, `refs/remotes/${remoteName}/${pull.headRef}`)
     )
-    core.endGroup()
 
     // Get/set the committer
-    core.startGroup(
-      `Setting committer to match the last commit on the head ref.`
+    await core.group(
+      `Setting committer to match the last commit on the head ref.`,
+      async () => {
+        const sha = await this.git.revParse('HEAD')
+        const committerName = await this.log1([`--format='%cn'`, sha])
+        const committerEmail = await this.log1([`--format='%ce'`, sha])
+        await this.git.config('user.name', committerName)
+        await this.git.config('user.email', committerEmail)
+      }
     )
-    const sha = await this.git.revParse('HEAD')
-    const committerName = await this.log1([`--format='%cn'`, sha])
-    const committerEmail = await this.log1([`--format='%ce'`, sha])
-    await this.git.config('user.name', committerName)
-    await this.git.config('user.email', committerEmail)
-    core.endGroup()
 
     // Rebase
-    core.startGroup(`Rebasing on base ref '${pull.baseRef}'.`)
-    const result = await this.tryRebase('origin', pull.baseRef)
-    core.endGroup()
+    const result = await core.group(
+      `Rebasing on base ref '${pull.baseRef}'.`,
+      async () => this.tryRebase('origin', pull.baseRef)
+    )
 
     if (result == RebaseResult.Rebased) {
-      core.startGroup(`Pushing changes to head ref '${pull.headRef}'`)
-      await this.git.push([
-        '--force-with-lease',
-        remoteName,
-        `HEAD:${pull.headRef}`
-      ])
-      core.endGroup()
+      await core.group(
+        `Pushing changes to head ref '${pull.headRef}'`,
+        async () =>
+          this.git.push([
+            '--force-with-lease',
+            remoteName,
+            `HEAD:${pull.headRef}`
+          ])
+      )
       core.info(`Head ref '${pull.headRef}' successfully rebased.`)
       return true
     } else if (result == RebaseResult.AlreadyUpToDate) {
@@ -87,16 +107,20 @@ export class RebaseHelper {
     remoteName: string,
     ref: string
   ): Promise<RebaseResult> {
+    const headBefore = await this.git.revParse('HEAD')
     try {
-      const result = await this.git.exec([
+      await this.git.exec([
         'rebase',
         ...this.extraOptions,
         `${remoteName}/${ref}`
       ])
-      return result ? RebaseResult.Rebased : RebaseResult.AlreadyUpToDate
     } catch {
       return RebaseResult.Failed
     }
+    const headAfter = await this.git.revParse('HEAD')
+    return headAfter === headBefore
+      ? RebaseResult.AlreadyUpToDate
+      : RebaseResult.Rebased
   }
 }
 
